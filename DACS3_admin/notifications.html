@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin - Quản lý Thông báo</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+      rel="stylesheet"
+    />
+    <link href="css/admin-style.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="sidebar">
+      <div class="brand">
+        <h4><i class="fa-solid fa-user-shield me-2"></i>DACS3 Admin</h4>
+      </div>
+      <div class="mt-3">
+        <a href="index.html"
+          ><i class="fa-solid fa-chart-pie me-2"></i> Tổng quan</a
+        >
+        <a href="orders.html"
+          ><i class="fa-solid fa-box-open me-2"></i> Quản lý Đơn hàng</a
+        >
+        <a href="books.html"
+          ><i class="fa-solid fa-book me-2"></i> Quản lý Kho Sách</a
+        >
+        <a href="courses.html"
+          ><i class="fa-solid fa-graduation-cap me-2"></i> Quản lý Khóa học</a
+        >
+        <a href="users.html"
+          ><i class="fa-solid fa-users me-2"></i> Quản lý Người dùng</a
+        >
+        <a href="notifications.html" class="active"
+          ><i class="fa-solid fa-bell me-2"></i> Quản lý Thông báo</a
+        >
+      </div>
+    </div>
+
+    <div class="main-content">
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-dark">Quản lý Thông báo Hệ thống</h2>
+        <button
+          class="btn btn-primary"
+          data-bs-toggle="modal"
+          data-bs-target="#sendNotiModal"
+        >
+          <i class="fa-solid fa-paper-plane me-1"></i> Gửi thông báo mới
+        </button>
+      </div>
+
+      <div class="card shadow-sm border-0 rounded-3">
+        <div class="p-0 table-responsive">
+          <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th class="ps-3">ID</th>
+                <th>Gửi đến User (ID)</th>
+                <th>Tiêu đề</th>
+                <th>Nội dung chi tiết</th>
+                <th>Phân loại</th>
+                <th>Trạng thái đọc</th>
+              </tr>
+            </thead>
+            <tbody id="notiTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal fade" id="sendNotiModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title fw-bold">Gửi Thông Báo Xuống App Android</h5>
+            <button
+              type="button"
+              class="btn-close"
+              data-bs-dismiss="modal"
+              aria-label="Close"
+            ></button>
+          </div>
+          <form id="sendNotiForm">
+            <div class="modal-body">
+              <div class="mb-3">
+                <label class="form-label">ID Người nhận (user_id) *</label>
+                <input
+                  type="number"
+                  class="form-control"
+                  name="user_id"
+                  placeholder="Nhập mã ID học viên (Ví dụ: 1, 2...)"
+                  required
+                />
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Phân loại loại tin</label>
+                <select class="form-select" name="type">
+                  <option value="system">Thông báo Hệ thống (System)</option>
+                  <option value="reminder">Nhắc nhở Học tập (Reminder)</option>
+                  <option value="order">Hóa đơn mua sách (Order)</option>
+                </select>
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Tiêu đề ngắn *</label>
+                <input
+                  type="text"
+                  class="form-control"
+                  name="title"
+                  placeholder="Ví dụ: Cập nhật tài liệu ôn TOEIC mới"
+                  required
+                />
+              </div>
+              <div class="mb-3">
+                <label class="form-label">Nội dung thông điệp *</label>
+                <textarea
+                  class="form-control"
+                  name="body"
+                  rows="4"
+                  placeholder="Nhập nội dung chi tiết gửi đến học viên..."
+                  required
+                ></textarea>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button
+                type="button"
+                class="btn btn-secondary"
+                data-bs-dismiss="modal"
+              >
+                Hủy
+              </button>
+              <button type="submit" class="btn btn-primary">
+                Phát hành ngay
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+      const API_URL = "http://localhost:3000/api/admin/notifications";
+
+      // 1. Lấy danh sách lịch sử thông báo đã gửi
+      async function fetchNotifications() {
+        try {
+          const response = await fetch(API_URL);
+          const resData = await response.json();
+          if (!resData.success) return;
+
+          const tbody = document.getElementById("notiTableBody");
+          tbody.innerHTML = "";
+
+          resData.data.forEach((noti) => {
+            let typeBadge = '<span class="badge bg-secondary">Hệ thống</span>';
+            if (noti.type === "reminder")
+              typeBadge =
+                '<span class="badge bg-warning text-dark">Nhắc nhở</span>';
+            if (noti.type === "order")
+              typeBadge =
+                '<span class="badge bg-info text-dark">Đơn hàng</span>';
+
+            const readBadge = noti.is_read
+              ? '<span class="text-success"><i class="fa-solid fa-circle-check"></i> Đã đọc</span>'
+              : '<span class="text-muted"><i class="fa-regular fa-circle"></i> Chưa xem</span>';
+
+            tbody.innerHTML += `
+                        <tr>
+                            <td class="ps-3 text-muted">#${noti.id}</td>
+                            <td><span class="fw-bold text-purple">Học viên ID: ${noti.user_id}</span></td>
+                            <td><strong>${noti.title}</strong></td>
+                            <td class="text-wrap" style="max-width: 300px;">${noti.body}</td>
+                            <td>${typeBadge}</td>
+                            <td>${readBadge}</td>
+                        </tr>
+                    `;
+          });
+        } catch (err) {
+          console.error(err);
+        }
+      }
+
+      // 2. Gửi dữ liệu thông báo mới lên Server Node.js
+      document
+        .getElementById("sendNotiForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const formData = new FormData(e.target);
+          const data = Object.fromEntries(formData.entries());
+
+          try {
+            const response = await fetch(API_URL, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(data),
+            });
+            const result = await response.json();
+            if (result.success) {
+              bootstrap.Modal.getInstance(
+                document.getElementById("sendNotiModal"),
+              ).hide();
+              e.target.reset();
+              fetchNotifications(); // Nạp lại bảng
+            } else {
+              alert("Lỗi: " + result.message);
+            }
+          } catch (err) {
+            alert("Không thể kết nối đến server");
+          }
+        });
+
+      window.onload = fetchNotifications;
+    </script>
+  </body>
+</html>

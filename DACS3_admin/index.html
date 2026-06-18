@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin - Tổng quan hệ thống</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+      rel="stylesheet"
+    />
+    <link href="css/admin-style.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="sidebar">
+      <div class="brand">
+        <h4><i class="fa-solid fa-user-shield me-2"></i>DACS3 Admin</h4>
+      </div>
+      <div class="mt-3">
+        <a href="index.html" class="active"
+          ><i class="fa-solid fa-chart-pie me-2"></i> Tổng quan</a
+        >
+        <a href="orders.html"
+          ><i class="fa-solid fa-box-open me-2"></i> Quản lý Đơn hàng</a
+        >
+        <a href="books.html"
+          ><i class="fa-solid fa-book me-2"></i> Quản lý Kho Sách</a
+        >
+        <a href="courses.html"
+          ><i class="fa-solid fa-graduation-cap me-2"></i> Quản lý Khóa học</a
+        >
+        <a href="users.html"
+          ><i class="fa-solid fa-users me-2"></i> Quản lý Người dùng</a
+        >
+        <a href="notifications.html"
+          ><i class="fa-solid fa-bell me-2"></i> Quản lý Thông báo</a
+        >
+      </div>
+    </div>
+
+    <div class="main-content">
+      <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="fw-bold text-dark">Tổng quan Hệ thống</h2>
+        <button
+          class="btn btn-primary btn-sm px-3"
+          onclick="fetchDashboardStats()"
+        >
+          <i class="fa-solid fa-sync me-1"></i> Làm mới
+        </button>
+      </div>
+
+      <div class="row g-4 mb-4">
+        <div class="col-md-3">
+          <div
+            class="card shadow-sm p-3 border-start border-primary border-4"
+            style="border-left-width: 5px !important"
+          >
+            <div class="d-flex align-items-center justify-content-between">
+              <div>
+                <h6 class="text-muted mb-1 fs-13">Học viên hoạt động</h6>
+                <h3 class="fw-bold mb-0 text-dark" id="statUsers">0</h3>
+              </div>
+              <div class="bg-primary bg-opacity-10 text-primary p-3 rounded-3">
+                <i class="fa-solid fa-users fs-4"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-3">
+          <div
+            class="card shadow-sm p-3 border-start border-success border-4"
+            style="border-left-width: 5px !important"
+          >
+            <div class="d-flex align-items-center justify-content-between">
+              <div>
+                <h6 class="text-muted mb-1 fs-13">Tổng số Khóa học</h6>
+                <h3 class="fw-bold mb-0 text-dark" id="statCourses">0</h3>
+              </div>
+              <div class="bg-success bg-opacity-10 text-success p-3 rounded-3">
+                <i class="fa-solid fa-graduation-cap fs-4"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-3">
+          <div
+            class="card shadow-sm p-3 border-start border-warning border-4"
+            style="border-left-width: 5px !important"
+          >
+            <div class="d-flex align-items-center justify-content-between">
+              <div>
+                <h6 class="text-muted mb-1 fs-13">Kho Sách & Ebook</h6>
+                <h3 class="fw-bold mb-0 text-dark" id="statBooks">0</h3>
+              </div>
+              <div class="bg-warning bg-opacity-10 text-warning p-3 rounded-3">
+                <i class="fa-solid fa-book fs-4"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-md-3">
+          <div
+            class="card shadow-sm p-3 border-start border-danger border-4"
+            style="border-left-width: 5px !important"
+          >
+            <div class="d-flex align-items-center justify-content-between">
+              <div>
+                <h6 class="text-muted mb-1 fs-13">Doanh thu mua sách</h6>
+                <h3 class="fw-bold mb-0 text-danger" id="statRevenue">0đ</h3>
+              </div>
+              <div class="bg-danger bg-opacity-10 text-danger p-3 rounded-3">
+                <i class="fa-solid fa-wallet fs-4"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="col-md-12">
+          <div class="card shadow-sm p-4 bg-white mb-4">
+            <h4 class="fw-bold text-purple">
+              <i class="fa-solid fa-hand-wave me-2 text-warning"></i>Chào mừng
+              quay trở lại, Admin!
+            </h4>
+            <p class="text-muted mb-0 mt-2">
+              Hệ thống ghi nhận cơ sở dữ liệu hoạt động ổn định. Bạn có thể sử
+              dụng menu bên trái để điều khiển, khóa tài khoản vi phạm, cập nhật
+              kho sách tiếng Anh hoặc phê duyệt các hóa đơn mua hàng của học
+              viên.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const STATS_API_URL = "http://localhost:3000/api/admin/dashboard-stats";
+
+      // Gọi API bốc dữ liệu tổng quan từ Backend Sequelize
+      async function fetchDashboardStats() {
+        try {
+          const response = await fetch(STATS_API_URL);
+          const result = await response.json();
+          if (result.success) {
+            const data = result.data;
+
+            // Đổ số lượng lên các thẻ thống kê tương ứng
+            document.getElementById("statUsers").innerText = data.totalUsers;
+            document.getElementById("statCourses").innerText =
+              data.totalCourses;
+            document.getElementById("statBooks").innerText = data.totalBooks;
+
+            // Định dạng số Double tiền tệ VND cho doanh thu
+            const formattedRevenue = new Intl.NumberFormat("vi-VN", {
+              style: "currency",
+              currency: "VND",
+            }).format(data.totalRevenue);
+            document.getElementById("statRevenue").innerText = formattedRevenue;
+          }
+        } catch (error) {
+          console.error("Không lấy được dữ liệu thống kê tổng quan:", error);
+        }
+      }
+
+      window.onload = fetchDashboardStats;
+    </script>
+  </body>
+</html>

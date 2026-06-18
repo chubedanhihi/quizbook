@@ -1,0 +1,88 @@
+/* css/admin-style.css */
+
+/* Định dạng cấu trúc cơ bản */
+body {
+  background-color: #f4f6f9;
+  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+/* Thanh điều hướng trái Sidebar */
+.sidebar {
+  height: 100vh;
+  background-color: #4c1d95; /* Màu tím Indigo chủ đạo */
+  color: white;
+  position: fixed;
+  width: 240px;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  box-shadow: 2px 0 10px rgba(0, 0, 0, 0.1);
+}
+
+.sidebar .brand {
+  padding: 20px;
+  text-align: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.sidebar .brand h4 {
+  margin: 0;
+  font-weight: 700;
+  font-size: 1.25rem;
+}
+
+.sidebar a {
+  color: rgba(255, 255, 255, 0.8);
+  text-decoration: none;
+  display: block;
+  padding: 14px 20px;
+  font-size: 14px;
+  transition: all 0.3s ease;
+}
+
+/* Trạng thái hover hoặc trang đang kích hoạt */
+.sidebar a:hover,
+.sidebar a.active {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: white;
+  border-left: 4px solid #a78bfa;
+  padding-left: 22px;
+  font-weight: 600;
+}
+
+/* Khu vực hiển thị nội dung chính bên phải */
+.main-content {
+  margin-left: 240px;
+  padding: 40px 30px;
+  min-height: 100vh;
+}
+
+/* Tùy biến các thành phần Card và Table */
+.card {
+  border: none !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+}
+
+.table th {
+  font-weight: 600;
+  background-color: #f8f9fa !important;
+  color: #4b5563;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.table-hover tbody tr:hover {
+  background-color: #f1f5f9 !important;
+}
+
+/* Màu sắc chữ bổ trợ */
+.text-purple {
+  color: #4c1d95 !important;
+}
+
+.bg-purple-light {
+  background-color: rgba(139, 92, 246, 0.1) !important;
+  color: #6d28d9 !important;
+}
