@@ -1,12 +1,10 @@
 const jwt = require("jsonwebtoken");
-const User = require("../models/User");
+// 🔥 ĐÃ FIX LỖI 1: Import User chuẩn từ models/index.js để giữ nguyên liên kết dữ liệu Sequelize
+const { User } = require("../models");
 
 // Middleware xác thực JWT token
-// Dùng cho các route cần đăng nhập mới truy cập được
 const authMiddleware = async (req, res, next) => {
   try {
-    // Lấy token từ header Authorization
-    // Format: "Bearer <token>"
     const authHeader = req.headers.authorization;
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -19,15 +17,30 @@ const authMiddleware = async (req, res, next) => {
     const token = authHeader.split(" ")[1];
 
     // Giải mã và xác thực token
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET || "YOUR_SECRET_KEY",
+    );
 
-    // Tìm user trong database
-    const user = await User.findByPk(decoded.id);
+    // 🔥 ĐÃ FIX LỖI 2: Dự phòng bọc lót tất cả các kiểu đặt tên trường (id, userId, user_id)
+    // Tránh việc bị undefined khi lúc login bạn ký tên trường khác
+    const userId = decoded.id || decoded.userId || decoded.user_id;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: "Mã Token cấu trúc không hợp lệ. Thiếu thông tin ID!",
+      });
+    }
+
+    // Tìm user trong database thực tế dưới MySQL
+    const user = await User.findByPk(userId);
 
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "Token không hợp lệ. Vui lòng đăng nhập lại.",
+        message:
+          "Token không hợp lệ hoặc người dùng không tồn tại. Vui lòng đăng nhập lại.",
       });
     }
 
@@ -42,6 +55,7 @@ const authMiddleware = async (req, res, next) => {
     req.user = user;
     next();
   } catch (error) {
+    console.error("LỖI XÁC THỰC MIDDLEWARE:", error.message);
     if (error.name === "TokenExpiredError") {
       return res.status(401).json({
         success: false,
@@ -50,7 +64,7 @@ const authMiddleware = async (req, res, next) => {
     }
     return res.status(401).json({
       success: false,
-      message: "Token không hợp lệ.",
+      message: "Token không hợp lệ hoặc sai khóa bảo mật.",
     });
   }
 };

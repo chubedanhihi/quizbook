@@ -66,7 +66,13 @@
                 <th class="text-end pe-3">Tác động</th>
               </tr>
             </thead>
-            <tbody id="courseTableBody"></tbody>
+            <tbody id="courseTableBody">
+              <tr>
+                <td colspan="6" class="text-center p-3">
+                  Đang kết nối dữ liệu khóa học...
+                </td>
+              </tr>
+            </tbody>
           </table>
         </div>
       </div>
@@ -138,6 +144,7 @@
     <script>
       const API_URL = "http://localhost:3000/api/admin/courses";
 
+      // Hàm nạp danh sách khóa học và hiển thị số lượng bài học thật
       async function fetchCourses() {
         try {
           const response = await fetch(API_URL);
@@ -148,30 +155,43 @@
           tbody.innerHTML = "";
 
           resData.data.forEach((course) => {
-            const lessonCount = course.Lessons ? course.Lessons.length : 0;
+            // 🔥 ĐÃ FIX ĐỒNG BỘ: Cơ chế kiểm tra an toàn, đếm chuẩn xác mảng dữ liệu trả về từ Backend
+            const lessonList = course.Lessons || course.lessons || [];
+            const lessonCount = lessonList.length;
+
             const statusBadge = course.is_published
               ? '<span class="badge bg-success">Đã xuất bản</span>'
               : '<span class="badge bg-secondary">Bản nháp</span>';
-            const btnAction = course.is_published
-              ? `<button class="btn btn-sm btn-outline-secondary" onclick="togglePublish(${course.id}, false)"><i class="fa-solid fa-eye-slash"></i> Ẩn đi</button>`
-              : `<button class="btn btn-sm btn-outline-success" onclick="togglePublish(${course.id}, true)"><i class="fa-solid fa-paper-plane"></i> Xuất bản</button>`;
 
+            const btnAction = course.is_published
+              ? `<button class="btn btn-sm btn-outline-secondary me-1" onclick="togglePublish(${course.id}, false)"><i class="fa-solid fa-eye-slash"></i> Ẩn đi</button>`
+              : `<button class="btn btn-sm btn-outline-success me-1" onclick="togglePublish(${course.id}, true)"><i class="fa-solid fa-paper-plane"></i> Xuất bản</button>`;
+
+            // Đồng bộ thẻ liên kết chuẩn tham số truyền nhận 'courseId'
             tbody.innerHTML += `
-                        <tr>
-                            <td class="ps-3 text-muted">#${course.id}</td>
-                            <td><strong>${course.title}</strong></td>
-                            <td><span class="badge bg-primary bg-opacity-10 text-primary fw-bold">${course.level}</span></td>
-                            <td><i class="fa-regular fa-file-lines me-1 text-muted"></i> ${lessonCount} bài học</td>
-                            <td>${statusBadge}</td>
-                            <td class="text-end pe-3">${btnAction}</td>
-                        </tr>
-                    `;
+              <tr>
+                <td class="ps-3 text-muted">#${course.id}</td>
+                <td><strong>${course.title}</strong></td>
+                <td><span class="badge bg-primary bg-opacity-10 text-primary fw-bold">${course.level}</span></td>
+                <td><i class="fa-regular fa-file-lines me-1 text-muted"></i> <b>${lessonCount}</b> bài học</td>
+                <td>${statusBadge}</td>
+                <td class="text-end pe-3">
+                  <a href="lessons.html?courseId=${course.id}" class="btn btn-sm btn-outline-primary me-1">
+                    <i class="fa-solid fa-folder-open"></i> Xem bài học
+                  </a>
+                  ${btnAction}
+                </td>
+              </tr>
+            `;
           });
         } catch (err) {
-          console.error(err);
+          console.error("Lỗi Fetch Courses:", err);
+          document.getElementById("courseTableBody").innerHTML =
+            '<tr><td colspan="6" class="text-center text-danger">Không thể kết nối đến API Server Node.js</td></tr>';
         }
       }
 
+      // Đăng ký sự kiện tạo khóa học mới
       document
         .getElementById("addCourseForm")
         .addEventListener("submit", async (e) => {
@@ -198,13 +218,17 @@
           }
         });
 
+      // Hàm ẩn/hiện khóa học công khai lên App di động
       async function togglePublish(id, isPublished) {
         try {
-          const response = await fetch(`${API_URL}/${id}/publish`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ is_published: isPublished }),
-          });
+          const response = await fetch(
+            `http://localhost:3000/api/admin/courses/${id}/publish`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ is_published: isPublished }),
+            },
+          );
           const result = await response.json();
           if (result.success) fetchCourses();
         } catch (err) {

@@ -1,5 +1,6 @@
 package com.example.dacs3.ui.order
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -20,25 +22,40 @@ import com.example.dacs3.ui.auth.BgColor
 import com.example.dacs3.ui.auth.PrimaryColor
 import com.example.dacs3.ui.auth.TextPrimary
 import com.example.dacs3.ui.auth.TextSecondary
-import com.example.dacs3.ui.book.formatPriceVND // 🔥 ĐÃ SỬA: Gọi đúng hàm định dạng tiền tệ mới từ BookScreen
+import com.example.dacs3.ui.book.formatPriceVND
+import com.example.dacs3.utils.SessionManager
+import com.google.gson.annotations.SerializedName
 
-// Data class đơn hàng
+// Model Đơn hàng thực tế ánh xạ khớp 100% với JSON trả về từ Sequelize Backend
 data class Order(
-    val id: Int,
-    val orderCode: String,
-    val items: List<OrderItem>,
-    val totalAmount: Double, // 🔥 ĐÃ SỬA: Đổi từ Int sang Double để đồng bộ với cơ sở dữ liệu MySQL
-    val status: OrderStatus,
-    val orderedAt: String,
-    val paymentMethod: String
-)
+    @SerializedName("id") val id: Int,
+    @SerializedName("order_code") val orderCode: String,
+    @SerializedName("total_amount") val totalAmount: Double,
+    @SerializedName("status") val statusStr: String,
+    @SerializedName("ordered_at") val orderedAt: String?,
+    @SerializedName("note") val paymentMethod: String?,
+    @SerializedName("OrderItems") val items: List<OrderItem>? = emptyList()
+) {
+    // Getter thông minh tự động ép chuỗi String trạng thái từ MySQL về Enum tương ứng ở UI
+    val status: OrderStatus
+        get() = when(statusStr.trim().lowercase()) {
+            "pending" -> OrderStatus.PENDING
+            "paid" -> OrderStatus.PAID
+            "shipping" -> OrderStatus.SHIPPING
+            "done" -> OrderStatus.DONE
+            else -> OrderStatus.CANCELLED
+        }
+}
 
 data class OrderItem(
-    val bookTitle: String,
-    val bookEmoji: String,
-    val quantity: Int,
-    val price: Double // 🔥 ĐÃ SỬA: Đổi sang Double
-)
+    @SerializedName("title") val bookTitle: String,
+    @SerializedName("category_id") val categoryId: Int,
+    @SerializedName("quantity") val quantity: Int,
+    @SerializedName("unit_price") val price: Double
+) {
+    val bookEmoji: String
+        get() = when(categoryId) { 1 -> "📗" 2 -> "📘" 3 -> "📙" else -> "📕" }
+}
 
 enum class OrderStatus(val label: String, val color: Color, val bgColor: Color) {
     PENDING("Chờ xác nhận", Color(0xFFD97706), Color(0xFFFEF3C7)),
@@ -48,39 +65,35 @@ enum class OrderStatus(val label: String, val color: Color, val bgColor: Color) 
     CANCELLED("Đã huỷ", Color(0xFFE11D48), Color(0xFFFFE4E6))
 }
 
-// Dữ liệu mẫu (Cập nhật giá trị số thực để chạy giả lập không lỗi)
-val sampleOrders = listOf(
-    Order(
-        1, "DACS312345",
-        listOf(
-            OrderItem("English Grammar in Use", "📗", 1, 150000.0),
-            OrderItem("Oxford Word Skills", "📘", 1, 120000.0)
-        ),
-        270000.0, OrderStatus.DONE, "23/03/2026", "COD"
-    ),
-    Order(
-        2, "DACS367890",
-        listOf(OrderItem("IELTS Practice Tests", "📙", 1, 200000.0)),
-        200000.0, OrderStatus.SHIPPING, "22/03/2026", "VNPay"
-    ),
-    Order(
-        3, "DACS311111",
-        listOf(OrderItem("Speak English Fluently", "📓", 1, 80000.0)),
-        80000.0, OrderStatus.PENDING, "21/03/2026", "MoMo"
-    ),
-    Order(
-        4, "DACS399999",
-        listOf(OrderItem("Business English", "📒", 2, 180000.0)),
-        360000.0, OrderStatus.CANCELLED, "20/03/2026", "COD"
-    ),
-)
-
 @Composable
 fun OrderHistoryScreen(onBack: () -> Unit = {}) {
     var selectedStatus by remember { mutableStateOf<OrderStatus?>(null) }
 
-    val filteredOrders = if (selectedStatus == null) sampleOrders
-    else sampleOrders.filter { it.status == selectedStatus }
+    // 🔥 DỮ LIỆU ĐỘNG THỰC TẾ: Đọc mảng đơn hàng từ cơ sở dữ liệu
+    var ordersList by remember { mutableStateOf(listOf<Order>()) }
+    var isLoading by remember { mutableStateOf(true) }
+
+    val context = LocalContext.current
+    val sessionManager = remember { SessionManager(context) }
+
+    // Tự động gọi API bốc lịch sử đơn hàng thực tế dưới MySQL khi khởi chạy
+    LaunchedEffect(Unit) {
+        try {
+            isLoading = true
+            val token = "Bearer ${sessionManager.getToken()}"
+            val response = com.example.dacs3.data.remote.RetrofitClient.instance.getOrderHistory(token)
+            if (response.isSuccessful && response.body() != null) {
+                ordersList = response.body()!!.data
+            }
+        } catch (e: Exception) {
+            Log.e("ORDER_HISTORY_ERROR", "Lỗi nạp lịch sử đơn hàng: ${e.message}")
+        } finally {
+            isLoading = false
+        }
+    }
+
+    val filteredOrders = if (selectedStatus == null) ordersList
+    else ordersList.filter { it.status == selectedStatus }
 
     Column(
         modifier = Modifier
@@ -106,7 +119,7 @@ fun OrderHistoryScreen(onBack: () -> Unit = {}) {
                 modifier = Modifier.weight(1f)
             )
             Text(
-                text = "${sampleOrders.size} đơn",
+                text = "${filteredOrders.size} đơn",
                 fontSize = 13.sp,
                 color = Color.White.copy(alpha = 0.8f)
             )
@@ -131,7 +144,7 @@ fun OrderHistoryScreen(onBack: () -> Unit = {}) {
                 onClick = { selectedStatus = null },
                 text = { Text("Tất cả", fontSize = 12.sp) }
             )
-            OrderStatus.entries.forEach { status -> // 🔥 ĐÃ SỬA: Thay thế values() bằng entries theo chuẩn Kotlin mới
+            OrderStatus.entries.forEach { status ->
                 Tab(
                     selected = selectedStatus == status,
                     onClick = { selectedStatus = status },
@@ -140,11 +153,12 @@ fun OrderHistoryScreen(onBack: () -> Unit = {}) {
             }
         }
 
-        if (filteredOrders.isEmpty()) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
+        if (isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = PrimaryColor)
+            }
+        } else if (filteredOrders.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(text = "📦", fontSize = 48.sp)
                     Spacer(modifier = Modifier.height(12.dp))
@@ -185,7 +199,6 @@ private fun OrderCard(order: Order) {
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            // Header đơn hàng
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -199,7 +212,7 @@ private fun OrderCard(order: Order) {
                         color = TextPrimary
                     )
                     Text(
-                        text = order.orderedAt,
+                        text = order.orderedAt ?: "Đang cập nhật",
                         fontSize = 12.sp,
                         color = TextSecondary,
                         modifier = Modifier.padding(top = 2.dp)
@@ -219,17 +232,11 @@ private fun OrderCard(order: Order) {
                 }
             }
 
-            Divider(
-                modifier = Modifier.padding(vertical = 10.dp),
-                color = Color(0xFFF1F5F9)
-            )
+            Divider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFFF1F5F9))
 
-            // Danh sách sản phẩm trong hóa đơn
-            order.items.forEach { item ->
+            order.items?.forEach { item ->
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(text = item.bookEmoji, fontSize = 20.sp)
@@ -247,7 +254,6 @@ private fun OrderCard(order: Order) {
                         color = TextSecondary,
                         modifier = Modifier.padding(horizontal = 8.dp)
                     )
-                    // 🔥 ĐÃ SỬA: Chuyển sang hàm định dạng chuỗi Double mới
                     Text(
                         text = formatPriceVND(item.price),
                         fontSize = 13.sp,
@@ -257,12 +263,8 @@ private fun OrderCard(order: Order) {
                 }
             }
 
-            Divider(
-                modifier = Modifier.padding(vertical = 10.dp),
-                color = Color(0xFFF1F5F9)
-            )
+            Divider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFFF1F5F9))
 
-            // Footer tính toán tổng kết tài chính
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -270,17 +272,12 @@ private fun OrderCard(order: Order) {
             ) {
                 Column {
                     Text(
-                        text = "Thanh toán: ${order.paymentMethod}",
+                        text = "Thanh toán: ${order.paymentMethod ?: "COD"}",
                         fontSize = 12.sp,
                         color = TextSecondary
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Tổng: ",
-                            fontSize = 13.sp,
-                            color = TextSecondary
-                        )
-                        // 🔥 ĐÃ SỬA: Áp dụng hàm formatPriceVND nhận giá trị số thực Double từ database
+                        Text(text = "Tổng: ", fontSize = 13.sp, color = TextSecondary)
                         Text(
                             text = formatPriceVND(order.totalAmount),
                             fontSize = 16.sp,
@@ -290,7 +287,6 @@ private fun OrderCard(order: Order) {
                     }
                 }
 
-                // Nút bấm tương tác xử lý hành động dựa theo trạng thái hóa đơn đơn hàng
                 when (order.status) {
                     OrderStatus.DONE -> {
                         OutlinedButton(
@@ -308,18 +304,13 @@ private fun OrderCard(order: Order) {
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.height(34.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = Color(0xFFE11D48)
-                            )
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFE11D48))
                         ) {
                             Text(text = "Huỷ đơn", fontSize = 12.sp)
                         }
                     }
                     OrderStatus.SHIPPING -> {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFDBEAFE)
-                        ) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFFDBEAFE)) {
                             Text(
                                 text = "Đang giao hàng",
                                 fontSize = 12.sp,

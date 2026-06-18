@@ -1,5 +1,6 @@
 package com.example.dacs3.ui.order
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,16 +15,22 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.dacs3.data.model.CartItem // 🔥 ĐÃ SỬA: Import chuẩn Model dùng chung
+import com.example.dacs3.data.model.CartItem
+import com.example.dacs3.data.remote.RetrofitClient
+import com.example.dacs3.data.remote.FlatCartItem
+import com.example.dacs3.data.remote.OrderRequest
 import com.example.dacs3.ui.auth.BgColor
 import com.example.dacs3.ui.auth.PrimaryColor
 import com.example.dacs3.ui.auth.TextPrimary
 import com.example.dacs3.ui.auth.TextSecondary
-import com.example.dacs3.ui.book.formatPriceVND // 🔥 ĐÃ SỬA: Gọi dùng chung hàm định dạng VND bên BookScreen
+import com.example.dacs3.ui.book.formatPriceVND
+import com.example.dacs3.utils.SessionManager
+import kotlinx.coroutines.launch
 
 data class PaymentMethod(
     val id: String,
@@ -44,19 +51,23 @@ fun CheckoutScreen(
     onBack: () -> Unit = {},
     onOrderSuccess: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sessionManager = remember { SessionManager(context) }
+
     var fullName       by remember { mutableStateOf("") }
     var phone          by remember { mutableStateOf("") }
     var address        by remember { mutableStateOf("") }
     var selectedMethod by remember { mutableStateOf("cod") }
     var isOrdering     by remember { mutableStateOf(false) }
     var showSuccess    by remember { mutableStateOf(false) }
+    var dynamicOrderCode by remember { mutableStateOf("") }
 
-    // Tính toán tổng tiền dựa trên kiểu số thực Double từ database
     val totalAmount = cartItems.sumOf { it.book.price * it.quantity }
 
     if (showSuccess) {
         OrderSuccessScreen(
-            orderCode = "DACS3${System.currentTimeMillis() % 100000}",
+            orderCode = dynamicOrderCode.ifEmpty { "DACS3${System.currentTimeMillis() % 100000}" },
             totalAmount = totalAmount,
             onBack = onOrderSuccess
         )
@@ -68,7 +79,7 @@ fun CheckoutScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 100.dp)
         ) {
-            // ─── Header ───────────────────────────────────
+            // Header
             item {
                 Row(
                     modifier = Modifier
@@ -80,16 +91,11 @@ fun CheckoutScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = null, tint = Color.White)
                     }
-                    Text(
-                        text = "Xác nhận đơn hàng",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    Text(text = "Xác nhận đơn hàng", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
 
-            // ─── Địa chỉ giao hàng ────────────────────────
+            // Địa chỉ nhận hàng
             item {
                 SectionCard(title = "Thông tin giao hàng") {
                     OutlinedTextField(
@@ -126,7 +132,7 @@ fun CheckoutScreen(
                 }
             }
 
-            // ─── Phương thức thanh toán ───────────────────
+            // Phương thức thanh toán
             item {
                 SectionCard(title = "Phương thức thanh toán") {
                     paymentMethods.forEach { method ->
@@ -151,17 +157,8 @@ fun CheckoutScreen(
                             Text(text = method.icon, fontSize = 22.sp)
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = method.name,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = method.description,
-                                    fontSize = 12.sp,
-                                    color = TextSecondary
-                                )
+                                Text(text = method.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = TextPrimary)
+                                Text(text = method.description, fontSize = 12.sp, color = TextSecondary)
                             }
                             RadioButton(
                                 selected = isSelected,
@@ -173,17 +170,14 @@ fun CheckoutScreen(
                 }
             }
 
-            // ─── Danh sách sản phẩm ───────────────────────
+            // Tóm tắt sản phẩm
             item {
                 SectionCard(title = "Sản phẩm (${cartItems.size})") {
                     cartItems.forEach { item ->
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 6.dp),
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // 🔥 ĐÃ SỬA: Map Emoji theo danh mục ID động từ cơ sở dữ liệu thay thế book.emoji cũ
                             Text(
                                 text = when (item.book.category_id) {
                                     1 -> "📗"
@@ -195,86 +189,85 @@ fun CheckoutScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.book.title,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TextPrimary,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "x${item.quantity}",
-                                    fontSize = 12.sp,
-                                    color = TextSecondary
-                                )
+                                Text(text = item.book.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = TextPrimary, maxLines = 1)
+                                Text(text = "x${item.quantity}", fontSize = 12.sp, color = TextSecondary)
                             }
-                            // 🔥 ĐÃ SỬA: Áp dụng hàm format tiền tệ Double chuẩn hóa mới
-                            Text(
-                                text = formatPriceVND(item.book.price * item.quantity),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PrimaryColor
-                            )
+                            Text(text = formatPriceVND(item.book.price * item.quantity), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryColor)
                         }
                     }
 
                     Divider(color = Color(0xFFF1F5F9), modifier = Modifier.padding(vertical = 10.dp))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Tổng cộng",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = formatPriceVND(totalAmount),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = PrimaryColor
-                        )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(text = "Tổng cộng", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                        Text(text = formatPriceVND(totalAmount), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = PrimaryColor)
                     }
                 }
             }
         }
 
-        // ─── Nút đặt hàng cố định chân trang ──────────────────
+        // Nút đặt hàng thông minh
         Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth(),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             color = Color.White,
             tonalElevation = 8.dp
         ) {
             Button(
                 onClick = {
-                    isOrdering = true
-                    showSuccess = true
+                    if (fullName.isBlank() || phone.isBlank() || address.isBlank()) {
+                        Toast.makeText(context, "Vui lòng nhập đầy đủ thông tin nhận hàng!", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    scope.launch {
+                        try {
+                            isOrdering = true
+                            val token = "Bearer ${sessionManager.getToken()}"
+
+                            val flatItems = cartItems.map { item ->
+                                FlatCartItem(bookId = item.book.id, quantity = item.quantity)
+                            }
+
+                            val fullShippingAddress = "$fullName - $phone - $address"
+
+                            val orderRequest = OrderRequest(
+                                shippingAddress = fullShippingAddress,
+                                paymentMethod = selectedMethod,
+                                note = "Đặt hàng thành công từ thiết bị Android Mobile",
+                                items = flatItems
+                            )
+
+                            val response = RetrofitClient.instance.createOrder(token, orderRequest)
+                            if (response.isSuccessful && response.body() != null) {
+                                val body = response.body()!!
+                                if (body.success) {
+                                    dynamicOrderCode = body.data?.orderCode ?: ""
+                                    showSuccess = true
+                                } else {
+                                    // Hiện lỗi do Backend phản hồi chủ động
+                                    Toast.makeText(context, body.message, Toast.LENGTH_LONG).show()
+                                }
+                            } else {
+                                // 🔥 ĐÃ SỬA THÔNG MINH: Bốc lỗi HTTP thực tế để hiện lên màn hình
+                                val errorCode = response.code()
+                                val errorDetail = response.errorBody()?.string() ?: response.message()
+                                Toast.makeText(context, "Lỗi Server ($errorCode): $errorDetail", Toast.LENGTH_LONG).show()
+                            }
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "Lỗi kết nối: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                        } finally {
+                            isOrdering = false
+                        }
+                    }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .height(54.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp).height(54.dp),
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryColor),
                 enabled = !isOrdering
             ) {
                 if (isOrdering) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    )
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), color = Color.White, strokeWidth = 2.dp)
                 } else {
-                    Text(
-                        text = "Đặt hàng • ${formatPriceVND(totalAmount)}",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
+                    Text(text = "Đặt hàng • ${formatPriceVND(totalAmount)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
@@ -284,120 +277,52 @@ fun CheckoutScreen(
 @Composable
 fun OrderSuccessScreen(orderCode: String, totalAmount: Double, onBack: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BgColor)
-            .padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(BgColor).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Text(text = "🎉", fontSize = 72.sp)
         Spacer(modifier = Modifier.height(20.dp))
-        Text(
-            text = "Đặt hàng thành công!",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextPrimary
-        )
+        Text(text = "Đặt hàng thành công!", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
         Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = "Cảm ơn bạn đã mua hàng",
-            fontSize = 14.sp,
-            color = TextSecondary
-        )
-
+        Text(text = "Cảm ơn bạn đã mua hàng", fontSize = 14.sp, color = TextSecondary)
         Spacer(modifier = Modifier.height(28.dp))
 
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White)
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
+        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(modifier = Modifier.padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(text = "Mã đơn hàng", fontSize = 13.sp, color = TextSecondary)
-                Text(
-                    text = "#$orderCode",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PrimaryColor,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
+                Text(text = "#$orderCode", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = PrimaryColor, modifier = Modifier.padding(top = 4.dp))
                 Divider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFF1F5F9))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(text = "Tổng tiền", fontSize = 14.sp, color = TextSecondary)
-                    Text(
-                        text = formatPriceVND(totalAmount),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextPrimary
-                    )
+                    Text(text = formatPriceVND(totalAmount), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(text = "Trạng thái", fontSize = 14.sp, color = TextSecondary)
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFFD1FAE5)
-                    ) {
-                        Text(
-                            text = "✓ Đã xác nhận",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF059669),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFD1FAE5)) {
+                        Text(text = "✓ Đã xác nhận", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                     }
                 }
             }
         }
-
         Spacer(modifier = Modifier.height(28.dp))
-
-        Button(
-            onClick = onBack,
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = PrimaryColor)
-        ) {
-            Text(
-                text = "Về trang chủ",
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
+        Button(onClick = onBack, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = PrimaryColor)) {
+            Text(text = "Về trang chủ", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
         }
     }
 }
 
-// ─── Helper composables ───────────────────────────────────
-
 @Composable
 private fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                color = TextPrimary,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+            Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.padding(bottom = 12.dp))
             content()
         }
     }

@@ -22,6 +22,18 @@ import com.example.dacs3.ui.auth.BgColor
 import com.example.dacs3.ui.auth.PrimaryColor
 import com.example.dacs3.ui.auth.TextPrimary
 import com.example.dacs3.ui.auth.TextSecondary
+import java.text.NumberFormat
+import java.util.Locale
+
+// 🔥 ĐÃ THÊM: Hàm helper định dạng tiền tệ quốc tế chuẩn VND để sửa lỗi Unresolved reference
+private fun formatCartPriceVND(price: Double): String {
+    return try {
+        val format = NumberFormat.getCurrencyInstance(Locale("vi", "VN"))
+        format.format(price)
+    } catch (e: Exception) {
+        "${price.toLong()} đ"
+    }
+}
 
 @Composable
 fun CartScreen(
@@ -104,7 +116,7 @@ fun CartScreen(
                                 Text(text = "Tóm tắt đơn hàng", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary, modifier = Modifier.padding(bottom = 12.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(text = "Tạm tính", fontSize = 13.sp, color = TextSecondary)
-                                    Text(text = formatPriceVND(totalAmount), fontSize = 13.sp, color = TextPrimary)
+                                    Text(text = formatCartPriceVND(totalAmount), fontSize = 13.sp, color = TextPrimary)
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -114,7 +126,7 @@ fun CartScreen(
                                 Divider(modifier = Modifier.padding(vertical = 10.dp), color = Color(0xFFF1F5F9))
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(text = "Tổng cộng", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
-                                    Text(text = formatPriceVND(totalAmount), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = PrimaryColor)
+                                    Text(text = formatCartPriceVND(totalAmount), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = PrimaryColor)
                                 }
                             }
                         }
@@ -129,7 +141,7 @@ fun CartScreen(
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryColor)
                     ) {
-                        Text(text = "Đặt hàng • ${formatPriceVND(totalAmount)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(text = "Đặt hàng • ${formatCartPriceVND(totalAmount)}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
             }
@@ -161,7 +173,7 @@ private fun CartItemCard(item: CartItem, onQuantityChange: (Int) -> Unit, onRemo
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = formatPriceVND(item.book.price), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryColor, modifier = Modifier.weight(1f))
+                    Text(text = formatCartPriceVND(item.book.price), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PrimaryColor, modifier = Modifier.weight(1f))
 
                     // Chỉ hiển thị nút tăng giảm số lượng nếu không phải là Ebook
                     if (item.book.book_type != "ebook") {

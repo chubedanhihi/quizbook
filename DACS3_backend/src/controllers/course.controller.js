@@ -1,10 +1,10 @@
-// Dòng 1: Lấy các Model từ file index.js (để dùng Course, Lesson...)
-const { Course, Lesson, UserProgress } = require("../models");
+// src/controllers/course.controller.js
 
-// Dòng 2: Lấy trực tiếp Op từ thư viện sequelize (để dùng tìm kiếm Op.like)
+// Gọi chính xác Model đã được liên kết thông qua cấu trúc models/index.js
+const { Course, Lesson } = require("../models");
 const { Op } = require("sequelize");
 
-// GET /api/courses — Lấy danh sách khoá học
+// GET /api/courses — Lấy danh sách khoá học tổng quan
 const getCourses = async (req, res) => {
   try {
     const { level, search } = req.query;
@@ -12,12 +12,19 @@ const getCourses = async (req, res) => {
 
     if (level) where.level = level;
     if (search) {
-      // Không cần require lại Op ở đây nữa
       where.title = { [Op.like]: `%${search}%` };
     }
 
     const courses = await Course.findAll({
       where,
+      attributes: [
+        "id",
+        "title",
+        "description",
+        "level",
+        "thumbnail_url",
+        "total_lessons",
+      ],
       order: [["created_at", "DESC"]],
     });
 
@@ -27,27 +34,49 @@ const getCourses = async (req, res) => {
   }
 };
 
-// GET /api/courses/:id — Chi tiết khoá học
+// GET /api/courses/:id — Chi tiết khoá học kèm bài học con (Dành cho App Android)
 const getCourseById = async (req, res) => {
   try {
+    // 🔥 DÙNG ORM CHUẨN: Tự động kết nối, đóng gói mảng "lessons" lồng gọn vào trường data
     const course = await Course.findByPk(req.params.id, {
+      attributes: [
+        "id",
+        "title",
+        "description",
+        "level",
+        "thumbnail_url",
+        "total_lessons",
+      ],
       include: [
         {
           model: Lesson,
+          as: "lessons", // Khớp khít bí danh viết thường đã khai báo ở models/index.js
           where: { is_published: true },
+          attributes: [
+            "id",
+            "course_id",
+            "title",
+            "type",
+            "content",
+            "audio_url",
+            "duration_minutes",
+            "order_index",
+          ],
           required: false,
-          order: [["order_index", "ASC"]],
         },
       ],
+      order: [["lessons", "order_index", "ASC"]], // Sắp xếp thứ tự bài học tăng dần
     });
 
-    if (!course)
+    if (!course) {
       return res
         .status(404)
         .json({ success: false, message: "Không tìm thấy khoá học" });
+    }
 
     res.json({ success: true, data: course });
   } catch (err) {
+    console.error("❌ LỖI TRUY VẤN ORM CHI TIẾT KHÓA HỌC:", err.message);
     res.status(500).json({ success: false, message: err.message });
   }
 };
@@ -66,7 +95,7 @@ const createCourse = async (req, res) => {
       description,
       level,
       thumbnail_url: thumbnailUrl,
-      created_by: req.user.id,
+      is_published: true,
     });
 
     res.status(201).json({

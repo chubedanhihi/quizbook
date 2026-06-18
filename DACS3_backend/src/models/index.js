@@ -310,56 +310,60 @@ const Notification = sequelize.define(
 );
 
 // ── Associations ──────────────────────────────────────────
-Course.hasMany(Lesson, { foreignKey: "course_id" });
-Lesson.belongsTo(Course, { foreignKey: "course_id" });
+// 1. Phân hệ khóa học & học tập
+Course.hasMany(Lesson, { foreignKey: "course_id", as: "lessons" });
+Lesson.belongsTo(Course, { foreignKey: "course_id", as: "course" });
 
-Lesson.hasMany(Vocabulary, { foreignKey: "lesson_id" });
-Vocabulary.belongsTo(Lesson, { foreignKey: "lesson_id" });
+Lesson.hasMany(Vocabulary, { foreignKey: "lesson_id", as: "vocabularies" });
+Vocabulary.belongsTo(Lesson, { foreignKey: "lesson_id", as: "lesson" });
 
-Lesson.hasMany(Quiz, { foreignKey: "lesson_id" });
-Quiz.belongsTo(Lesson, { foreignKey: "lesson_id" });
+Lesson.hasMany(Quiz, { foreignKey: "lesson_id", as: "quizzes" });
+Quiz.belongsTo(Lesson, { foreignKey: "lesson_id", as: "lesson" });
 
-Quiz.hasMany(Question, { foreignKey: "quiz_id" });
-Question.belongsTo(Quiz, { foreignKey: "quiz_id" });
+Quiz.hasMany(Question, { foreignKey: "quiz_id", as: "questions" });
+Question.belongsTo(Quiz, { foreignKey: "quiz_id", as: "quiz" });
 
 User.hasMany(UserProgress, { foreignKey: "user_id" });
 UserProgress.belongsTo(User, { foreignKey: "user_id" });
 Lesson.hasMany(UserProgress, { foreignKey: "lesson_id" });
 UserProgress.belongsTo(Lesson, { foreignKey: "lesson_id" });
 
-BookCategory.hasMany(Book, { foreignKey: "category_id" });
-Book.belongsTo(BookCategory, { foreignKey: "category_id" });
+// 2. Phân hệ Sách & Danh mục
+BookCategory.hasMany(Book, { foreignKey: "category_id", as: "books" });
+Book.belongsTo(BookCategory, { foreignKey: "category_id", as: "category" });
 
-Book.hasMany(Review, { foreignKey: "book_id" });
-Review.belongsTo(Book, { foreignKey: "book_id" });
-User.hasMany(Review, { foreignKey: "user_id" });
-Review.belongsTo(User, { foreignKey: "user_id" });
+Book.hasMany(Review, { foreignKey: "book_id", as: "reviews" });
+Review.belongsTo(Book, { foreignKey: "book_id", as: "book" });
+User.hasMany(Review, { foreignKey: "user_id", as: "reviews" });
+Review.belongsTo(User, { foreignKey: "user_id", as: "user" });
 
-User.hasOne(Cart, { foreignKey: "user_id" });
-Cart.belongsTo(User, { foreignKey: "user_id" });
-Cart.hasMany(CartItem, { foreignKey: "cart_id" });
-CartItem.belongsTo(Cart, { foreignKey: "cart_id" });
-Book.hasMany(CartItem, { foreignKey: "book_id" });
-CartItem.belongsTo(Book, { foreignKey: "book_id" });
+// 3. Giỏ hàng & Đơn hàng
+User.hasOne(Cart, { foreignKey: "user_id", as: "cart" });
+Cart.belongsTo(User, { foreignKey: "user_id", as: "user" });
+Cart.hasMany(CartItem, { foreignKey: "cart_id", as: "items" });
+CartItem.belongsTo(Cart, { foreignKey: "cart_id", as: "cart" });
+Book.hasMany(CartItem, { foreignKey: "book_id", as: "cartItems" });
+CartItem.belongsTo(Book, { foreignKey: "book_id", as: "book" });
 
-User.hasMany(Order, { foreignKey: "user_id" });
-Order.belongsTo(User, { foreignKey: "user_id" });
-Order.hasMany(OrderItem, { foreignKey: "order_id" });
-OrderItem.belongsTo(Order, { foreignKey: "order_id" });
-Book.hasMany(OrderItem, { foreignKey: "book_id" });
-OrderItem.belongsTo(Book, { foreignKey: "book_id" });
+User.hasMany(Order, { foreignKey: "user_id", as: "orders" });
+Order.belongsTo(User, { foreignKey: "user_id", as: "user" });
+Order.hasMany(OrderItem, { foreignKey: "order_id", as: "items" });
+OrderItem.belongsTo(Order, { foreignKey: "order_id", as: "order" });
+Book.hasMany(OrderItem, { foreignKey: "book_id", as: "orderItems" });
+OrderItem.belongsTo(Book, { foreignKey: "book_id", as: "book" });
 
-Order.hasOne(Payment, { foreignKey: "order_id" });
-Payment.belongsTo(Order, { foreignKey: "order_id" });
+Order.hasOne(Payment, { foreignKey: "order_id", as: "payment" });
+Payment.belongsTo(Order, { foreignKey: "order_id", as: "order" });
 
-User.hasMany(UserBook, { foreignKey: "user_id" });
-UserBook.belongsTo(User, { foreignKey: "user_id" });
-Book.hasMany(UserBook, { foreignKey: "book_id" });
-UserBook.belongsTo(Book, { foreignKey: "book_id" });
+User.hasMany(UserBook, { foreignKey: "user_id", as: "userBooks" });
+UserBook.belongsTo(User, { foreignKey: "user_id", as: "user" });
+Book.hasMany(UserBook, { foreignKey: "book_id", as: "userBooks" });
+UserBook.belongsTo(Book, { foreignKey: "book_id", as: "book" });
 
-User.hasMany(Notification, { foreignKey: "user_id" });
-Notification.belongsTo(User, { foreignKey: "user_id" });
+User.hasMany(Notification, { foreignKey: "user_id", as: "notifications" });
+Notification.belongsTo(User, { foreignKey: "user_id", as: "user" });
 
+// 🔥 ĐÃ FIX EXPORT TRIỆT ĐỂ: Bổ sung đầy đủ UserProgress và QuizResult vào exports
 module.exports = {
   sequelize,
   User,
@@ -368,8 +372,8 @@ module.exports = {
   Vocabulary,
   Quiz,
   Question,
-  UserProgress,
-  QuizResult,
+  UserProgress, // 👈 Đã bổ sung
+  QuizResult, // 👈 Đã bổ sung
   BookCategory,
   Book,
   Review,

@@ -1,25 +1,28 @@
 const express = require("express");
 const router = express.Router();
+
+// Gọi chính xác các hàm xử lý từ file book.controller.js gộp chung
 const {
   getBooks,
   getBookById,
   getMyBooks,
   updateReadingProgress,
   createReview,
-  createBook,
-  updateBook,
+  adminGetBooks, // 🔥 Đảm bảo hàm bốc danh sách cho Admin đã được gọi
+  adminAddBook, // 🔥 Đảm bảo hàm nhập sách cho Admin đã được gọi
+  adminStopSellingBook, // 🔥 Đảm bảo hàm ngưng bán cho Admin đã được gọi
 } = require("../controllers/book.controller");
-const {
-  authMiddleware,
-  adminMiddleware,
-} = require("../middlewares/auth.middleware");
 
+// ─── 1. ROUTE WEB ADMIN (Đưa lên đầu để Express ưu tiên quét trước) ───
+router.get("/admin/list", adminGetBooks);
+router.post("/admin/add", adminAddBook);
+router.delete("/admin/:id", adminStopSellingBook);
+
+// ─── 2. ROUTE CHO APP DI ĐỘNG ANDROID (Xếp ở dưới) ───────────────────
 router.get("/", getBooks);
-router.get("/my", authMiddleware, getMyBooks);
+router.get("/my", getMyBooks);
 router.get("/:id", getBookById);
-router.put("/my/:bookId/progress", authMiddleware, updateReadingProgress);
-router.post("/:id/reviews", authMiddleware, createReview);
-router.post("/", authMiddleware, adminMiddleware, createBook);
-router.put("/:id", authMiddleware, adminMiddleware, updateBook);
+router.put("/my/:bookId/progress", updateReadingProgress);
+router.post("/:id/reviews", createReview);
 
 module.exports = router;

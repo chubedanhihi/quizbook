@@ -28,14 +28,17 @@ import com.example.dacs3.ui.auth.TextSecondary
 import java.text.NumberFormat
 import java.util.Locale
 
-// Danh mục hiển thị (Sử dụng ID danh mục tương ứng trong database của bạn)
-// 1: Ngữ pháp, 2: Từ vựng, 3: Luyện thi, 4: Giao tiếp
+// Danh mục hiển thị tương ứng ID trong database dacs3_db
 val bookCategories = listOf("Tất cả", "Từ vựng", "Ngữ pháp", "Luyện thi", "Giao tiếp", "Ebook")
 
 // Hàm helper định dạng tiền tệ quốc tế chuẩn VND từ kiểu số Double trong SQL
 fun formatPriceVND(price: Double): String {
-    val format = NumberFormat.getCurrencyInstance(Locale("vi", "VN"))
-    return format.format(price)
+    return try {
+        val format = NumberFormat.getCurrencyInstance(Locale("vi", "VN"))
+        format.format(price)
+    } catch (e: Exception) {
+        "${price.toLong()} đ"
+    }
 }
 
 @Composable
@@ -44,7 +47,7 @@ fun BookScreen(
     cartCount: Int = 0,
     onCartClick: () -> Unit = {},
     onAddToCart: (Book) -> Unit = {},
-    viewModel: BookViewModel = androidx.lifecycle.viewmodel.compose.viewModel() // Tích hợp ViewModel động
+    viewModel: BookViewModel = androidx.lifecycle.viewmodel.compose.viewModel() // Đảm bảo gọi đúng ViewModel động
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf("Tất cả") }
@@ -76,7 +79,6 @@ fun BookScreen(
                         book.title.contains(searchQuery, ignoreCase = true) ||
                         book.author.contains(searchQuery, ignoreCase = true)
 
-                // Khớp nối logic lọc dựa trên trường category_id và book_type trong file SQL dacs3_db
                 val matchCategory = when (selectedCategory) {
                     "Tất cả" -> true
                     "Ngữ pháp" -> book.category_id == 1
@@ -190,8 +192,21 @@ fun BookScreen(
                     items(filteredBooks) { book ->
                         BookCard(
                             book = book,
-                            onClick = { onBookClick(book) },
-                            onAddToCart = { onAddToCart(book) }
+                            onClick = {
+                                // 🔥 BỌC LÓT AN TOÀN CHÍ MẠNG: Tránh crash văng app khi click chuyển màn hình
+                                try {
+                                    onBookClick(book)
+                                } catch(e: Exception) {
+                                    e.printStackTrace()
+                                }
+                            },
+                            onAddToCart = {
+                                try {
+                                    onAddToCart(book)
+                                } catch(e: Exception) {
+                                    e.printStackTrace()
+                                }
+                            }
                         )
                     }
                 }
@@ -202,7 +217,6 @@ fun BookScreen(
 
 @Composable
 fun BookCard(book: Book, onClick: () -> Unit, onAddToCart: () -> Unit) {
-    // Tính toán % giảm giá từ giá gốc (original_price) và giá bán (price) trong cơ sở dữ liệu
     val original = book.original_price ?: book.price
     val discount = if (original > book.price) {
         (((original - book.price) / original) * 100).toInt()
@@ -218,7 +232,6 @@ fun BookCard(book: Book, onClick: () -> Unit, onAddToCart: () -> Unit) {
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(modifier = Modifier.padding(14.dp)) {
-            // Ảnh bìa ảo (Gán emoji tương ứng hoặc bạn có thể nâng cấp lên AsyncImage tải cover_url sau này)
             Box(
                 modifier = Modifier
                     .size(85.dp)

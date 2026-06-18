@@ -19,13 +19,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.dacs3.ui.auth.PrimaryColor
+import com.google.gson.annotations.SerializedName // 🔥 Thêm import này
 
-// Data class bài học giữ nguyên cấu trúc tiêu chuẩn
 data class Lesson(
     val id: Int,
+    @SerializedName("course_id") val course_id: Int,
     val title: String,
-    val type: String, // vocabulary, grammar, listening, reading, quiz
-    val durationMinutes: Int,
+    val type: String,
+    @SerializedName("duration_minutes") val duration_minutes: Int, // Đồng bộ trường lưu phút học từ SQL
+    @SerializedName("order_index") val order_index: Int,
     val isCompleted: Boolean = false,
     val isLocked: Boolean = false
 )
@@ -33,42 +35,18 @@ data class Lesson(
 @Composable
 fun CourseDetailScreen(
     course: Course,
-    completedQuizIds: List<Int> = emptyList(), // Nhận danh sách bài đã học động từ MainScreen
+    completedQuizIds: List<Int> = emptyList(), // Danh sách ID tiến độ đã hoàn thành từ MainScreen
     onBack: () -> Unit = {},
     onLessonClick: (Lesson) -> Unit = {},
     onStartQuiz: () -> Unit = {}
 ) {
-    // 🌟 PHÂN TÁCH CỨNG AN TOÀN TUYỆT ĐỐI: Ép đổ dữ liệu chuẩn chủ đề cho cả A1 và A2, tách biệt 100% độc lập!
-    val currentLessons = remember(course.id) {
-        if (course.id == 2 || course.title.contains("A2") || course.level.contains("A2")) {
-            listOf(
-                Lesson(id = 201, title = "Từ vựng: Chủ đề Nghề nghiệp (Jobs)", type = "Vocabulary", durationMinutes = 15),
-                Lesson(id = 202, title = "Ngữ pháp: Thì Quá khứ đơn (Past Simple)", type = "Grammar", durationMinutes = 20),
-                Lesson(id = 203, title = "Luyện nghe: Phỏng vấn xin việc (Interview)", type = "Listening", durationMinutes = 25),
-                Lesson(id = 204, title = "Luyện đọc: Công việc văn phòng (Office)", type = "Reading", durationMinutes = 20),
-                Lesson(id = 205, title = "Từ vựng: Chủ đề Du lịch (Travel)", type = "Vocabulary", durationMinutes = 15),
-                Lesson(id = 206, title = "Ngữ pháp: Động từ khuyết thiếu (Modal)", type = "Grammar", durationMinutes = 20),
-                Lesson(id = 207, title = "Luyện nghe: Đặt món tại Nhà hàng", type = "Listening", durationMinutes = 30),
-                Lesson(id = 208, title = "Bài kiểm tra tổng hợp cấp độ A2", type = "Quiz", durationMinutes = 45)
-            )
-        } else {
-            // Khóa A1 (Mặc định đổ đầy đủ 8 bài học Gia đình và Trường học, không lo bị rỗng màn hình nữa)
-            listOf(
-                Lesson(id = 101, title = "Từ vựng chủ đề Gia đình", type = "vocabulary", durationMinutes = 15),
-                Lesson(id = 102, title = "Ngữ pháp: Thì hiện tại đơn", type = "grammar", durationMinutes = 20),
-                Lesson(id = 103, title = "Luyện nghe: Giới thiệu bản thân", type = "listening", durationMinutes = 25),
-                Lesson(id = 104, title = "Luyện đọc: Bài đọc hiểu cơ bản", type = "reading", durationMinutes = 20),
-                Lesson(id = 105, title = "Từ vựng chủ đề Trường học", type = "vocabulary", durationMinutes = 15),
-                Lesson(id = 106, title = "Ngữ pháp: Thì hiện tại tiếp diễn", type = "grammar", durationMinutes = 20),
-                Lesson(id = 107, title = "Luyện nghe: Hội thoại hàng ngày", type = "listening", durationMinutes = 30),
-                Lesson(id = 108, title = "Kiểm tra tổng hợp", type = "quiz", durationMinutes = 45)
-            )
-        }
-    }
+    // Trích xuất danh sách bài học động lồng bên trong khóa học bốc từ SQL về
+    val currentLessons = course.lessons ?: emptyList()
 
-    // Tính toán tiến độ dựa trên số lượng ID có mặt trong mảng hoàn thành
-    val completedCount = currentLessons.count { completedQuizIds.contains(it.id) }
-    val progress = if (currentLessons.isNotEmpty()) completedCount.toFloat() / currentLessons.size else 0f
+    // 🔥 ĐÃ FIX CÚ PHÁP CHUẨN KOTLIN: Đọc kích thước mảng size (không có ngoặc tròn)
+    val totalLessonsCount = currentLessons.size
+    val completedCount = currentLessons.count { lesson -> completedQuizIds.contains(lesson.id) }
+    val progress = if (totalLessonsCount > 0) completedCount.toFloat() / totalLessonsCount else 0f
 
     LazyColumn(
         modifier = Modifier
@@ -84,7 +62,6 @@ fun CourseDetailScreen(
                     .padding(top = 52.dp, bottom = 24.dp, start = 16.dp, end = 16.dp)
             ) {
                 Column {
-                    // Nút quay lại
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
@@ -104,8 +81,7 @@ fun CourseDetailScreen(
                                 .background(Color.White.copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            val emojiText = try { course.emoji } catch(e: Exception) { "💬" }
-                            Text(text = emojiText, fontSize = 26.sp)
+                            Text(text = course.thumbnail_url ?: "💬", fontSize = 26.sp)
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column {
@@ -122,7 +98,7 @@ fun CourseDetailScreen(
                                 )
                             }
                             Text(
-                                text = if (course.id == 2 || course.title.contains("A2")) "Tiếng Anh A2 - Sơ cấp" else "Tiếng Anh A1 - Cơ bản",
+                                text = course.title,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
@@ -133,7 +109,6 @@ fun CourseDetailScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    // Thống kê số lượng bài học thật
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -141,7 +116,7 @@ fun CourseDetailScreen(
                         StatItem(
                             modifier = Modifier.weight(1f),
                             icon = "📚",
-                            value = "${currentLessons.size}",
+                            value = "$totalLessonsCount",
                             label = "Bài học"
                         )
                         StatItem(
@@ -153,7 +128,7 @@ fun CourseDetailScreen(
                         StatItem(
                             modifier = Modifier.weight(1f),
                             icon = "⏱",
-                            value = "${currentLessons.sumOf { it.durationMinutes }}p",
+                            value = "${currentLessons.sumOf { it.duration_minutes }}p",
                             label = "Tổng thời gian"
                         )
                     }
@@ -183,7 +158,7 @@ fun CourseDetailScreen(
                             color = Color(0xFF1F2937)
                         )
                         Text(
-                            text = "$completedCount/${currentLessons.size} bài",
+                            text = "$completedCount/$totalLessonsCount bài",
                             fontSize = 13.sp,
                             color = PrimaryColor,
                             fontWeight = FontWeight.Bold
@@ -212,7 +187,7 @@ fun CourseDetailScreen(
 
         // ─── 3. NÚT ĐIỀU HƯỚNG THÔNG MINH ──────────────────
         item {
-            val nextLesson = currentLessons.find { !completedQuizIds.contains(it.id) } ?: currentLessons.firstOrNull()
+            val nextLesson = currentLessons.find { lesson -> !completedQuizIds.contains(lesson.id) } ?: currentLessons.firstOrNull()
 
             Button(
                 onClick = { nextLesson?.let { onLessonClick(it) } },
@@ -257,9 +232,7 @@ fun CourseDetailScreen(
             LessonItem(
                 index = index + 1,
                 lesson = dynamicLesson,
-                onClick = {
-                    onLessonClick(dynamicLesson)
-                }
+                onClick = { onLessonClick(dynamicLesson) }
             )
         }
 
@@ -281,17 +254,8 @@ private fun StatItem(modifier: Modifier, icon: String, value: String, label: Str
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(text = icon, fontSize = 16.sp)
-            Text(
-                text = value,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-            Text(
-                text = label,
-                fontSize = 10.sp,
-                color = Color.White.copy(alpha = 0.8f)
-            )
+            Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(text = label, fontSize = 10.sp, color = Color.White.copy(alpha = 0.8f))
         }
     }
 }
@@ -327,52 +291,30 @@ private fun LessonItem(index: Int, lesson: Lesson, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .background(
-                    if (lesson.isCompleted) PrimaryColor else typeColor,
-                    CircleShape
-                ),
+                .background(if (lesson.isCompleted) PrimaryColor else typeColor, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             if (lesson.isCompleted) {
-                Icon(
-                    Icons.Default.Check, contentDescription = null,
-                    tint = Color.White, modifier = Modifier.size(16.dp)
-                )
+                Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             } else {
-                Text(
-                    text = "$index", fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold, color = PrimaryColor
-                )
+                Text(text = "$index", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PrimaryColor)
             }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = lesson.title,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFF1F2937)
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(top = 3.dp)
-            ) {
+            Text(text = lesson.title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = Color(0xFF1F2937))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 3.dp)) {
                 Text(text = typeIcon, fontSize = 11.sp)
                 Text(
-                    text = " ${lesson.type.replaceFirstChar { it.uppercase() }} • ${lesson.durationMinutes} phút",
+                    text = " ${lesson.type.replaceFirstChar { it.uppercase() }} • ${lesson.duration_minutes} phút",
                     fontSize = 11.sp,
                     color = Color(0xFF4B5563)
                 )
             }
         }
 
-        Icon(
-            Icons.Default.ArrowForwardIos,
-            contentDescription = null,
-            tint = PrimaryColor,
-            modifier = Modifier.size(14.dp)
-        )
+        Icon(Icons.Default.ArrowForwardIos, contentDescription = null, tint = PrimaryColor, modifier = Modifier.size(14.dp))
     }
 }

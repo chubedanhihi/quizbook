@@ -69,7 +69,8 @@
     </div>
 
     <script>
-      const API_URL = "http://localhost:3000/api/admin/orders";
+      // 🔥 ĐÃ CHỈNH SỬA VỊ TRÍ 1: Đường dẫn API bốc toàn bộ danh sách đơn hàng từ file gộp routes chung
+      const API_URL = "http://localhost:3000/api/orders/admin/list";
 
       async function fetchOrders() {
         try {
@@ -130,11 +131,15 @@
 
       async function updateStatus(id, newStatus) {
         try {
-          const response = await fetch(`${API_URL}/${id}/status`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ status: newStatus }),
-          });
+          // 🔥 ĐÃ CHỈNH SỬA VỊ TRÍ 2: Trỏ chuẩn xác về cổng PUT cập nhật trạng thái của router tích hợp chung
+          const response = await fetch(
+            `http://localhost:3000/api/orders/${id}/status`,
+            {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ status: newStatus }),
+            },
+          );
           const result = await response.json();
           if (result.success) fetchOrders();
         } catch (err) {

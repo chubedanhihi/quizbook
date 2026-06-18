@@ -53,7 +53,6 @@ data class QuizQuestion(
     val level: String? = null
 )
 
-// Wrapper object hứng cấu trúc JSON bọc ngoài { success: true, data: [...] } từ server
 data class QuizResponse(
     val success: Boolean,
     val data: List<QuizQuestion>
@@ -62,7 +61,7 @@ data class QuizResponse(
 @Composable
 fun QuizScreen(
     apiService: ApiService,
-    lessonId: Int = 1, // Thay thế mặc định từ 101 về 1 cho đồng bộ cấu trúc bảng quizzes mới
+    lessonId: Int = 1,
     onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -88,9 +87,7 @@ fun QuizScreen(
 
     DisposableEffect(context) {
         val speech = TextToSpeech(context) { status ->
-            if (status != TextToSpeech.ERROR) {
-                isTtsReady = true
-            }
+            if (status != TextToSpeech.ERROR) { isTtsReady = true }
         }
         speech.language = Locale.US
         ttsInstance = speech
@@ -100,21 +97,19 @@ fun QuizScreen(
         }
     }
 
-    // 🔥 ĐÃ THAY THẾ: Nạp dữ liệu 100% động từ MySQL thông qua trường bọc ngoài .data
-    // --- LOAD DỮ LIỆU THUẦN ĐỘNG TỪ MYSQL ---
-// --- LOAD DỮ LIỆU THUẦN ĐỘNG TỪ MYSQL ---
+    // 🔥 ĐÃ FIX: Nạp động trích xuất chuẩn qua wrapper .data của QuizResponse
     LaunchedEffect(lessonId) {
         try {
             isLoading = true
             val response = apiService.getQuestionsByLesson(lessonId)
 
-            if (response.isSuccessful && !response.body().isNullOrEmpty()) {
-                // Lấy thẳng mảng dữ liệu từ body đổ vào giao diện
-                shuffledQuestions = response.body() ?: emptyList()
+            if (response.isSuccessful && response.body() != null) {
+                // Đọc đúng mảng lồng bên trong .data
+                shuffledQuestions = response.body()?.data ?: emptyList()
                 Log.d("QUIZ_FETCH", "Tải thành công ${shuffledQuestions.size} câu hỏi động từ MySQL.")
             } else {
                 shuffledQuestions = emptyList()
-                Log.d("QUIZ_FETCH", "Mảng câu hỏi trả về từ server bị trống.")
+                Log.d("QUIZ_FETCH", "Mảng câu hỏi trả về bị trống.")
             }
         } catch (e: Exception) {
             shuffledQuestions = emptyList()
@@ -123,6 +118,7 @@ fun QuizScreen(
             isLoading = false
         }
     }
+
     LaunchedEffect(timeLeft, isDone, isLoading) {
         if (!isLoading && !isDone && timeLeft > 0) {
             delay(1000L)
@@ -139,12 +135,10 @@ fun QuizScreen(
         isConfirmed = false
     }
 
-    // --- GIAO DIỆN CHÍNH DIỄN HOẠT ---
     Box(modifier = Modifier.fillMaxSize().background(BgColor)) {
         if (isLoading) {
             CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = GradientMiddle)
         } else if (shuffledQuestions.isEmpty()) {
-            // 🔥 THÊM UI: Giao diện hiển thị lịch sự khi bài học trống dữ liệu câu hỏi trong Database
             Column(
                 modifier = Modifier.fillMaxSize().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -154,10 +148,7 @@ fun QuizScreen(
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = "Bài học này hiện tại chưa được cập nhật câu hỏi.\nVui lòng thử lại sau!",
-                    textAlign = TextAlign.Center,
-                    color = TextSecondary,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp
+                    textAlign = TextAlign.Center, color = TextSecondary, fontSize = 15.sp, lineHeight = 22.sp
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(onClick = onBack, colors = ButtonDefaults.buttonColors(containerColor = GradientMiddle)) {
@@ -165,12 +156,13 @@ fun QuizScreen(
                 }
             }
         } else if (isDone) {
+            // 🔥 ĐÃ FIX CÚ PHÁP: Gọi .size đúng thuộc tính Kotlin (không có ngoặc tròn)
             QuizResultScreen(correctCount, shuffledQuestions.size, onBack) {
                 scope.launch {
                     try {
                         apiService.updateProgress(ProgressRequest(user_id = 1, quiz_id = lessonId))
                     } catch (e: Exception) {
-                        Log.e("PROGRESS_ERROR", "Lỗi cập nhật tiến độ: ${e.message}")
+                        Log.e("PROGRESS_ERROR", "Lỗi tiến độ: ${e.message}")
                     }
                 }
             }
@@ -225,9 +217,7 @@ fun QuizScreen(
                                 if (rotation <= 90f) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(
-                                            text = englishWord,
-                                            fontSize = 32.sp,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            text = englishWord, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold,
                                             style = TextStyle(brush = Brush.horizontalGradient(colors = listOf(GradientStart, GradientMiddle))),
                                             textAlign = TextAlign.Center
                                         )
@@ -237,9 +227,7 @@ fun QuizScreen(
 
                                         IconButton(
                                             onClick = {
-                                                if (isTtsReady) {
-                                                    ttsInstance?.speak(englishWord, TextToSpeech.QUEUE_FLUSH, null, null)
-                                                }
+                                                if (isTtsReady) { ttsInstance?.speak(englishWord, TextToSpeech.QUEUE_FLUSH, null, null) }
                                             },
                                             modifier = Modifier.size(50.dp).background(GradientMiddle.copy(0.1f), CircleShape)
                                         ) {
@@ -319,11 +307,8 @@ fun QuizScreen(
                                 val isThisOptionCorrect = option == currentQ.correct_answer
 
                                 OptionItem(
-                                    text = option,
-                                    index = index,
-                                    isSelected = selectedAns == index,
-                                    isCorrect = isThisOptionCorrect,
-                                    isConfirmed = isConfirmed,
+                                    text = option, index = index, isSelected = selectedAns == index,
+                                    isCorrect = isThisOptionCorrect, isConfirmed = isConfirmed,
                                     onClick = {
                                         if (!isConfirmed) {
                                             selectedAns = index
@@ -371,11 +356,7 @@ fun QuestionCard(question: QuizQuestion, isListeningMode: Boolean, tts: TextToSp
             if (isListeningMode) {
                 Text("Hãy nghe máy phát âm và chọn nghĩa đúng:", fontSize = 15.sp, color = TextSecondary, modifier = Modifier.padding(bottom = 12.dp))
                 IconButton(
-                    onClick = {
-                        if (isTtsReady) {
-                            tts?.speak(question.content, TextToSpeech.QUEUE_FLUSH, null, null)
-                        }
-                    },
+                    onClick = { if (isTtsReady) { tts?.speak(question.content, TextToSpeech.QUEUE_FLUSH, null, null) } },
                     modifier = Modifier.size(90.dp).background(GradientMiddle.copy(0.1f), CircleShape)
                 ) {
                     Icon(Icons.Default.VolumeUp, null, tint = GradientMiddle, modifier = Modifier.size(44.dp))

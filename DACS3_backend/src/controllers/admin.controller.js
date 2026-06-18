@@ -4,7 +4,7 @@ const { User, Course, Lesson, Book, BookCategory, Order, OrderItem, Payment } =
   models;
 
 // ==========================================
-// 1. PHÂN HỆ QUẢN LÝ USER & DASHBOARD (ĐÃ CÓ)
+// 1. PHÂN HỆ QUẢN LÝ USER & DASHBOARD
 // ==========================================
 exports.getAllUsers = async (req, res) => {
   try {
@@ -247,19 +247,46 @@ exports.updateOrderStatus = async (req, res) => {
 // 4. PHÂN HỆ QUẢN LÝ KHÓA HỌC & BÀI HỌC (COURSE)
 // ==========================================
 
-// Lấy danh sách toàn bộ khóa học hiện tại kèm số lượng bài học trực thuộc
+// 🔥 ĐÃ FIX LỖI TRỐNG BÀI HỌC: Bốc trực tiếp Model liên kết và sửa cấu trúc order chuẩn Sequelize
+// ==========================================
+// 4. PHÂN HỆ QUẢN LÝ KHÓA HỌC & BÀI HỌC (COURSE)
+// ==========================================
+
+// 🔥 ĐÃ FIX DỨT ĐIỂM: Thêm bí danh 'as: "lessons"' để tránh gãy liên kết cấu trúc Model mới
 exports.getAllAdminCourses = async (req, res) => {
   try {
-    const courses = await Course.findAll({
-      include: [{ model: Lesson, attributes: ["id", "title", "type"] }],
-      order: [["id", "DESC"]],
+    const CourseModel = models.Course;
+    const LessonModel = models.Lesson;
+
+    const courses = await CourseModel.findAll({
+      include: [
+        {
+          model: LessonModel,
+          // 🔥 THÊM DÒNG NÀY: Khớp chính xác alias đã cấu hình trong models/index.js
+          as: "lessons", 
+          attributes: [
+            "id",
+            "title",
+            "type",
+            "duration_minutes",
+            "order_index",
+          ],
+          required: false,
+        },
+      ],
+      // 🔥 ĐÃ FIX CÚ PHÁP ORDER: Truyền đúng cấu trúc mảng phân cấp với bí danh "lessons" viết thường
+      order: [
+        ["id", "DESC"],
+        ["lessons", "order_index", "ASC"],
+      ],
     });
     return res.json({ success: true, data: courses });
   } catch (error) {
+    // In lỗi ra terminal backend để dễ quan sát nếu còn bất kỳ xung đột nào khác
+    console.error("❌ LỖI ADMIN GET ALL COURSES:", error.message);
     return res.status(500).json({ success: false, error: error.message });
   }
 };
-
 // Tạo một khóa học học tiếng Anh mới (A1, B1, B2...)
 exports.createCourse = async (req, res) => {
   try {
@@ -310,16 +337,14 @@ exports.toggleCoursePublish = async (req, res) => {
 // API Admin tạo và phát hành thông báo mới xuống App học viên
 exports.createNotification = async (req, res) => {
   try {
-    const { Notification } = models; // Gọi model Notification từ models/index.js của bạn
-    const { user_id, title, body, type } = req.body; // type nhận vào: 'reminder', 'order', 'system'
+    const { Notification } = models;
+    const { user_id, title, body, type } = req.body;
 
     if (!user_id || !title || !body) {
-      return res
-        .status(400)
-        .json({
-          success: false,
-          message: "Vui lòng điền đầy đủ thông tin bắt buộc",
-        });
+      return res.status(400).json({
+        success: false,
+        message: "Vui lòng điền đầy đủ thông tin bắt buộc",
+      });
     }
 
     const newNotification = await Notification.create({

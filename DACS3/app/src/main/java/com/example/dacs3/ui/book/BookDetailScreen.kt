@@ -16,22 +16,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.dacs3.data.model.Book // 🔥 ĐÃ SỬA: Import đúng Model Book từ data layer
+import com.example.dacs3.data.model.Book
 import com.example.dacs3.ui.auth.BgColor
 import com.example.dacs3.ui.auth.PrimaryColor
 import com.example.dacs3.ui.auth.TextPrimary
 import com.example.dacs3.ui.auth.TextSecondary
-import java.text.NumberFormat
-import java.util.Locale
 
 @Composable
 fun BookDetailScreen(
-    book: Book, // Sử dụng cấu trúc thực tế từ cơ sở dữ liệu dacs3_db
+    book: Book,
     onBack: () -> Unit = {},
     onAddToCart: (Book) -> Unit = {},
     onBuyNow: (Book) -> Unit = {}
 ) {
-    // 🔥 ĐÃ SỬA: Xử lý an toàn trường original_price kiểu Double từ SQL
     val originalPriceVal = book.original_price ?: book.price
     val discount = if (originalPriceVal > book.price) {
         (((originalPriceVal - book.price) / originalPriceVal) * 100).toInt()
@@ -50,17 +47,15 @@ fun BookDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(280.dp)
-                        // Tự động map màu nền dịu mắt theo ID danh mục của SQL để thay thế book.color cũ
                         .background(
                             when (book.category_id) {
-                                1 -> Color(0xFFD1FAE5) // Ngữ pháp - Xanh lá nhạt
-                                2 -> Color(0xFFDBEAFE) // Từ vựng - Xanh dương nhạt
-                                3 -> Color(0xFFFEF3C7) // Luyện thi - Vàng nhạt
-                                else -> Color(0xFFEDE9FE) // Giao tiếp - Tím nhạt
+                                1 -> Color(0xFFD1FAE5)
+                                2 -> Color(0xFFDBEAFE)
+                                3 -> Color(0xFFFEF3C7)
+                                else -> Color(0xFFEDE9FE)
                             }
                         )
                 ) {
-                    // Nút Quay lại
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
@@ -71,7 +66,6 @@ fun BookDetailScreen(
                         Icon(Icons.Default.ArrowBack, contentDescription = null, tint = TextPrimary)
                     }
 
-                    // Nút Yêu thích
                     IconButton(
                         onClick = { isWishlisted = !isWishlisted },
                         modifier = Modifier
@@ -87,7 +81,6 @@ fun BookDetailScreen(
                         )
                     }
 
-                    // 🔥 ĐÃ SỬA: Tự động hiển thị Emoji sinh động bám sát theo danh mục ID trong database
                     Text(
                         text = when (book.category_id) {
                             1 -> "📗"
@@ -99,7 +92,6 @@ fun BookDetailScreen(
                         modifier = Modifier.align(Alignment.Center)
                     )
 
-                    // Ebook badge
                     if (book.book_type == "ebook") {
                         Surface(
                             modifier = Modifier
@@ -146,11 +138,16 @@ fun BookDetailScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Rating ngôi sao ảo dựa trên avg_rating thực tế của SQL
+                        val ratingStars = try {
+                            book.avg_rating.toString().toDouble().toInt()
+                        } catch (e: Exception) {
+                            0
+                        }
+
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             repeat(5) { i ->
                                 Icon(
-                                    if (i < book.avg_rating.toInt()) Icons.Default.Star
+                                    if (i < ratingStars) Icons.Default.Star
                                     else Icons.Default.StarBorder,
                                     contentDescription = null,
                                     tint = Color(0xFFF59E0B),
@@ -169,7 +166,6 @@ fun BookDetailScreen(
                         Divider(color = Color(0xFFF1F5F9))
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Khối hiển thị Giá (Sử dụng hàm format tiền tệ quốc gia chuyên nghiệp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = formatPriceVND(book.price),
@@ -224,15 +220,21 @@ fun BookDetailScreen(
                             color = TextPrimary,
                             modifier = Modifier.padding(bottom = 12.dp)
                         )
-                        // 🔥 ĐÃ SỬA: Ánh xạ chuẩn từ mã category_id trong SQL sang chuỗi tên danh mục trực quan
-                        val categoryName = when (book.category_id) {
-                            1 -> "Ngữ pháp"
-                            2 -> "Từ vựng"
-                            3 -> "Luyện thi"
-                            4 -> "Giao tiếp"
-                            else -> "Tài liệu học tập"
+
+                        // 🔥 ĐÃ BỌC AN TOÀN: Thử bóc tách category_name, nếu lỗi phản hồi về when mặc định
+                        val categoryDisplay = try {
+                            book.category_name ?: when (book.category_id) {
+                                1 -> "Ngữ pháp"
+                                2 -> "Từ vựng"
+                                3 -> "Luyện thi"
+                                4 -> "Giao tiếp"
+                                else -> "Tài liệu"
+                            }
+                        } catch(e: Exception) {
+                            "Tài liệu"
                         }
-                        InfoRow(label = "Thể loại", value = categoryName)
+
+                        InfoRow(label = "Thể loại", value = categoryDisplay)
                         InfoRow(label = "Định dạng", value = if (book.book_type == "ebook") "Sách điện tử (Ebook)" else "Sách giấy")
                         InfoRow(label = "Nhà xuất bản", value = book.publisher ?: "Đang cập nhật")
                         InfoRow(label = "Kho khả dụng", value = "${book.stock} cuốn")
@@ -258,7 +260,6 @@ fun BookDetailScreen(
                             color = TextPrimary,
                             modifier = Modifier.padding(bottom = 10.dp)
                         )
-                        // 🔥 ĐÃ SỬA: Đổ trường mô tả text động từ MySQL vào giao diện thay vì fix cứng chuỗi cũ
                         Text(
                             text = book.description ?: "Chưa có mô tả chi tiết cho cuốn sách này từ nhà xuất bản.",
                             fontSize = 14.sp,

@@ -12,7 +12,7 @@ const quizRoutes = require("./src/routes/quiz.routes");
 const bookRoutes = require("./src/routes/book.routes");
 const orderRoutes = require("./src/routes/order.routes");
 const notificationRoutes = require("./src/routes/notification.routes");
-// 🔥 ĐÃ TÍCH HỢP: Import Route Admin mới tạo để quản lý người dùng, sách, khóa học
+const vocabularyRoutes = require("./src/routes/vocabulary.routes");
 const adminRoutes = require("./src/routes/admin.routes");
 
 const quizController = require("./src/controllers/quiz.controller");
@@ -31,18 +31,23 @@ app.use(
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// ─── 🌟 ƯU TIÊN TUYỆT ĐỐI CÁC ROUTE PHỤC VỤ WEB ADMIN & APP ───
+// 🔥 Đã đưa lên đầu: Đảm bảo không bị nuốt route /api/books/admin/list
+app.use("/api/books", bookRoutes);
+app.use("/api/orders", orderRoutes);
+
 // ─── 🌟 LUỒNG CHẠY THẬT ĐỒNG BỘ ĐỊNH TUYẾN CHUẨN VỚI RETROFIT ───
 app.get("/api/quizzes/questions", quizController.getQuestionsByLesson);
 
-// ─── Routes Configuration ──────────────────────────────────
+// ─── Routes Configuration còn lại ──────────────────────────
 app.use("/api/auth", authRoutes);
 app.use("/api/courses", courseRoutes);
 app.use("/api/lessons", lessonRoutes);
 app.use("/api/quizzes", quizRoutes);
-app.use("/api/books", bookRoutes);
-app.use("/api/orders", orderRoutes);
 app.use("/api/notifications", notificationRoutes);
-// 🔥 ĐÃ TÍCH HỢP: Kích hoạt Route của phân hệ Web Admin với tiền tố /api
+app.use("/api/vocabularies", vocabularyRoutes);
+
+// 🔥 ĐỂ DƯỚI CÙNG: Tuyến đường tổng hợp Web Admin không lo xung đột nhánh con
 app.use("/api", adminRoutes);
 
 // Health Check

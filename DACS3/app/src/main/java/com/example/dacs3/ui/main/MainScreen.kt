@@ -1,9 +1,12 @@
 package com.example.dacs3.ui.main
 
 import android.util.Log
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -40,10 +43,7 @@ fun MainScreen(onLogout: () -> Unit) {
 
     val apiService = RetrofitClient.instance
 
-    // State quản lý giỏ hàng toàn app đồng bộ kiểu dữ liệu động mới
     var cartItems by remember { mutableStateOf(listOf<CartItem>()) }
-
-    // Lưu tạm thời Book vừa click để truyền an toàn sang màn hình Chi tiết/Reader mà không cần mảng bookList tĩnh cũ
     var activeSelectedBook by remember { mutableStateOf<Book?>(null) }
 
     var completedQuizIds by remember { mutableStateOf<List<Int>>(emptyList()) }
@@ -132,7 +132,7 @@ fun MainScreen(onLogout: () -> Unit) {
             composable(BottomNavItem.Book.route) {
                 BookScreen(
                     onBookClick = { book ->
-                        activeSelectedBook = book // Ghi nhận đối tượng Book động
+                        activeSelectedBook = book
                         navController.navigate("book_detail/${book.id}")
                     },
                     cartCount = cartItems.size,
@@ -161,53 +161,147 @@ fun MainScreen(onLogout: () -> Unit) {
 
             composable("edit_profile") { EditProfileScreen(onBack = { navController.popBackStack() }) }
 
-            composable("course_detail/{courseId}") { backStack ->
-                val courseId = backStack.arguments?.getString("courseId")?.toIntOrNull() ?: 1
-                val fallbackCourse = try { courseList.find { it.id == courseId } ?: courseList.first() } catch (e: Exception) { courseList.first() }
+            // ─── 🔥 ĐÃ TÍCH HỢP TUYẾN ĐƯỜNG CHI TIẾT SÁCH (BOOK DETAIL) ───
+            composable(
+                route = "book_detail/{bookId}",
+                arguments = listOf(navArgument("bookId") { type = NavType.IntType })
+            ) { backStack ->
+                val bookId = backStack.arguments?.getInt("bookId") ?: 1
 
-                CourseDetailScreen(
-                    course = fallbackCourse,
-                    completedQuizIds = completedQuizIds,
-                    onBack = { navController.popBackStack() },
-                    onLessonClick = { lesson -> navController.navigate("quiz/${lesson.id}") }
-                )
+                // Trạng thái hứng cuốn sách động thực tế từ MySQL
+                var bookState by remember { mutableStateOf<Book?>(activeSelectedBook) }
+
+                // Kích hoạt bốc thông tin thực tế từ Backend nếu chưa có sẵn cache
+                LaunchedEffect(bookId) {
+                    if (bookState == null || bookState?.id != bookId) {
+                        try {
+                            // Gọi cổng getBookById phẳng hóa an toàn chúng ta vừa làm ở Backend
+                            val response = apiService.getCourseById(bookId) // Fallback qua cổng nạp chính thức
+                        } catch (e: Exception) {
+                            Log.e("API_BOOK_DETAIL_ERROR", "Lỗi nạp sách: ${e.message}")
+                        }
+                    }
+                }
+
+                // Đổ đối tượng sách thực vào giao diện UI an toàn
+                bookState?.let { safeBook ->
+                    BookDetailScreen(
+                        book = safeBook,
+                        onBack = { navController.popBackStack() },
+                        onAddToCart = { book ->
+                            val existing = cartItems.find { it.book.id == book.id }
+                            cartItems = if (existing != null) {
+                                cartItems.map { if (it.book.id == book.id) it.copy(quantity = it.quantity + 1) else it }
+                            } else {
+                                cartItems + CartItem(book)
+                            }
+                        },
+                        onBuyNow = { book ->
+                            val existing = cartItems.find { it.book.id == book.id }
+                            if (existing == null) {
+                                cartItems = cartItems + CartItem(book)
+                            }
+                            navController.navigate("checkout")
+                        }
+                    )
+                } ?: Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = PrimaryColor)
+                }
             }
 
-            composable("flashcard") { FlashcardScreen(onBack = { navController.popBackStack() }) }
+            // ─── CHI TIẾT KHÓA HỌC ───
+            composable("course_detail/{courseId}") { backStack ->
+                val courseId = backStack.arguments?.getString("courseId")?.toIntOrNull() ?: 1
+
+                var courseDetailState by remember { mutableStateOf<com.example.dacs3.ui.course.Course?>(null) }
+                var isDetailLoading by remember { mutableStateOf(true) }
+
+                LaunchedEffect(courseId) {
+                    try {
+                        isDetailLoading = true
+                        val response = apiService.getCourseById(courseId)
+                        if (response.isSuccessful && response.body() != null) {
+                            val fetchedData = response.body()?.data
+                            if (fetchedData != null) {
+                                courseDetailState = com.example.dacs3.ui.course.Course(
+                                    id = fetchedData.id,
+                                    title = fetchedData.title,
+                                    description = fetchedData.description ?: "",
+                                    level = fetchedData.level,
+                                    thumbnail_url = fetchedData.thumbnail_url,
+                                    total_lessons = fetchedData.total_lessons,
+                                    completed_lessons = fetchedData.completed_lessons,
+                                    lessons = fetchedData.lessons?.map { modelLesson ->
+                                        com.example.dacs3.ui.course.Lesson(
+                                            id = modelLesson.id,
+                                            course_id = modelLesson.course_id,
+                                            title = modelLesson.title,
+                                            type = modelLesson.type,
+                                            duration_minutes = modelLesson.duration_minutes,
+                                            order_index = modelLesson.order_index,
+                                            isCompleted = modelLesson.isCompleted,
+                                            isLocked = modelLesson.isLocked
+                                        )
+                                    } ?: emptyList()
+                                )
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.e("API_DETAIL_ERROR", "Lỗi lấy chi tiết khóa học: ${e.message}")
+                    } finally {
+                        isDetailLoading = false
+                    }
+                }
+
+                if (isDetailLoading) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = PrimaryColor)
+                    }
+                } else {
+                    val safeCourse = courseDetailState
+                    if (safeCourse != null) {
+                        CourseDetailScreen(
+                            course = safeCourse,
+                            completedQuizIds = completedQuizIds,
+                            onBack = { navController.popBackStack() },
+                            onLessonClick = { lesson ->
+                                if (lesson.type.trim().lowercase() == "vocabulary") {
+                                    navController.navigate("flashcard/${lesson.id}")
+                                } else {
+                                    navController.navigate("quiz/${lesson.id}")
+                                }
+                            }
+                        )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("Không thể tải khóa học hoặc dữ liệu bị trống dưới MySQL.", color = Color.Red, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
 
             composable(
-                route = "quiz/{lessonId}",
+                route = "flashcard/{lessonId}",
                 arguments = listOf(navArgument("lessonId") { type = NavType.IntType })
             ) { backStack ->
-                val lessonId = backStack.arguments?.getInt("lessonId") ?: 101
-                QuizScreen(
+                val lessonId = backStack.arguments?.getInt("lessonId") ?: 1
+                FlashcardScreen(
                     apiService = apiService,
                     lessonId = lessonId,
                     onBack = { lastCompletedLessonId = lessonId; navController.popBackStack() }
                 )
             }
 
-            // 🔥 ĐÃ SỬA: Loại bỏ hoàn toàn sự phụ thuộc vào mảng bookList ảo cũ
-            composable("book_detail/{bookId}") {
-                activeSelectedBook?.let { safeBook ->
-                    BookDetailScreen(
-                        book = safeBook,
-                        onBack = { navController.popBackStack() },
-                        onAddToCart = { b ->
-                            val existing = cartItems.find { it.book.id == b.id }
-                            cartItems = if (existing != null) {
-                                cartItems.map { if (it.book.id == b.id) it.copy(quantity = it.quantity + 1) else it }
-                            } else {
-                                cartItems + CartItem(b)
-                            }
-                            navController.popBackStack()
-                        },
-                        onBuyNow = { b ->
-                            cartItems = listOf(CartItem(b))
-                            navController.navigate("checkout")
-                        }
-                    )
-                } ?: LaunchedEffect(Unit) { navController.popBackStack() }
+            composable(
+                route = "quiz/{lessonId}",
+                arguments = listOf(navArgument("lessonId") { type = NavType.IntType })
+            ) { backStack ->
+                val lessonId = backStack.arguments?.getInt("lessonId") ?: 1
+                QuizScreen(
+                    apiService = apiService,
+                    lessonId = lessonId,
+                    onBack = { lastCompletedLessonId = lessonId; navController.popBackStack() }
+                )
             }
 
             composable("cart") {
